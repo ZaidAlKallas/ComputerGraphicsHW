@@ -143,6 +143,9 @@
     <ClInclude Include="window.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="GLTexture.cpp" />
+    <ClCompile Include="math3d.cpp" />
+    <ClCompile Include="Model_3DS.cpp" />
     <ClCompile Include="sample.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
