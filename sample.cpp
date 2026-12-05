@@ -1,59 +1,410 @@
-#include "window.h"   // window setup (never changes)
+#include "window.h"
 #include "utilities.h"
+#include "Model_3DS.h"
 
-void DrawBox()
+// ===================================================================
+//  ثوابت المشهد (مشتركة بينك وبين رفيقك للدمج بسهولة)
+// ===================================================================
+float FLOOR_Y = 0.0f;
+float STREET_HALF = 4.5f;    // عرض الشارع الكلي = 9 وحدات
+float WALL_HEIGHT = 4.5f;
+float Z_NEAR = 10.0f;   // خلف الكاميرا
+float Z_FAR = -55.0f;  // نهاية الشارع داخل الضباب
+float LANE_X[3] = { -2.2f, 0.0f, 2.2f };
+
+// أنواع العوائق الثلاثة
+const int OBS_CRATE = 0;     // صندوق خشبي (يقفز فوقه)
+const int OBS_WALL = 1;     // جدار حجري عالٍ (يغيّر المسار)
+const int OBS_CLOTH = 2;     // قماشة شفافة بين عمودين (ينزلق تحتها)
+
+// ===================================================================
+//  حالة اللعبة ومتغيرات السرعة (المحاضرة 2)
+// ===================================================================
+bool  worldReady = false;   // لتهيئة العوائق مرة واحدة في أول فريم
+bool  isGameOver = false;   // سيغيّرها رفيقك إلى true عند انتهاء الأرواح
+
+float startSpeed = 0.14f;   // السرعة الابتدائية
+float streetSpeed = 0.14f;   // السرعة الحالية للشارع والعوائق والأشجار
+float minSpeed = 0.05f;   // أقل سرعة مسموحة
+float maxSpeed = 0.45f;   // أقصى سرعة مسموحة
+float speedStep = 0.005f;  // مقدار التغيير اليدوي بـ W و S
+float autoAccel = 0.0001f; // التسارع التلقائي التدريجي
+bool  autoSpeed = true;
+
+float floorOffset = 0.0f;
+float wallOffset = 0.0f;
+
+// ===================================================================
+//  متغيرات الأشجار الحقيقية (المحاضرة 6)
+// ===================================================================
+Model_3DS* tree = NULL;
+GLTexture BARK, Leaf;
+
+const int NUM_TREES = 12;
+float treeX[NUM_TREES] = {
+    -3.7f, 3.7f, -3.7f, 3.7f, -3.7f, 3.7f,
+    -3.7f, 3.7f, -3.7f, 3.7f, -3.7f, 3.7f
+};
+float treeZ[NUM_TREES] = {
+      0.0f,   0.0f, -10.0f, -10.0f, -20.0f, -20.0f,
+    -30.0f, -30.0f, -40.0f, -40.0f, -50.0f, -50.0f
+};
+float treeSpan = 60.0f;
+
+// ===================================================================
+//  متغيرات العوائق (مصفوفات بسيطة جاهزة لاختبار الاصطدام عند رفيقك)
+// ===================================================================
+const int NUM_OBS = 5;       // عدد العوائق النشطة على طول الشارع
+float obsSpacing = 13.0f;   // المسافة بين كل عائق والذي يليه
+int   obsLane[NUM_OBS];        // مسار العائق: 0 (يسار)، 1 (وسط)، 2 (يمين)
+int   obsType[NUM_OBS];        // نوع العائق: OBS_CRATE أو OBS_WALL أو OBS_CLOTH
+float obsZ[NUM_OBS];           // موقع العائق على محور Z
+
+// لون السماء والضباب (المحاضرة 7)
+GLfloat skyColor[] = { 0.78f, 0.74f, 0.64f, 1.0f };
+
+// إعدادات الإضاءة (المحاضرة 4)
+GLfloat lightPos[] = { 6.0f, 14.0f, 6.0f, 0.0f };
+GLfloat lightAmb[] = { 0.45f, 0.45f, 0.45f, 1.0f };
+GLfloat lightDiff[] = { 0.85f, 0.82f, 0.75f, 1.0f };
+
+// ===================================================================
+//  دالة مساعدة: رسم متوازي مستطيلات قاعدته على y = 0 مع نواظم وإكساء
+// ===================================================================
+void DrawBox(float w, float h, float d, float repX, float repY, float repZ)
 {
+    float x = w / 2.0f;
+    float z = d / 2.0f;
+
     glBegin(GL_QUADS);
-    glNormal3f(0, 0, 1);    // front
-    glTexCoord2f(0, 0); glVertex3f(-0.5f, -0.5f, 0.5f);
-    glTexCoord2f(1, 0); glVertex3f(0.5f, -0.5f, 0.5f);
-    glTexCoord2f(1, 1); glVertex3f(0.5f, 0.5f, 0.5f);
-    glTexCoord2f(0, 1); glVertex3f(-0.5f, 0.5f, 0.5f);
-    glNormal3f(0, 0, -1);   // back
-    glTexCoord2f(0, 0); glVertex3f(0.5f, -0.5f, -0.5f);
-    glTexCoord2f(1, 0); glVertex3f(-0.5f, -0.5f, -0.5f);
-    glTexCoord2f(1, 1); glVertex3f(-0.5f, 0.5f, -0.5f);
-    glTexCoord2f(0, 1); glVertex3f(0.5f, 0.5f, -0.5f);
-    glNormal3f(1, 0, 0);    // right
-    glTexCoord2f(0, 0); glVertex3f(0.5f, -0.5f, 0.5f);
-    glTexCoord2f(1, 0); glVertex3f(0.5f, -0.5f, -0.5f);
-    glTexCoord2f(1, 1); glVertex3f(0.5f, 0.5f, -0.5f);
-    glTexCoord2f(0, 1); glVertex3f(0.5f, 0.5f, 0.5f);
-    glNormal3f(-1, 0, 0);   // left
-    glTexCoord2f(0, 0); glVertex3f(-0.5f, -0.5f, -0.5f);
-    glTexCoord2f(1, 0); glVertex3f(-0.5f, -0.5f, 0.5f);
-    glTexCoord2f(1, 1); glVertex3f(-0.5f, 0.5f, 0.5f);
-    glTexCoord2f(0, 1); glVertex3f(-0.5f, 0.5f, -0.5f);
-    glNormal3f(0, 1, 0);    // top
-    glTexCoord2f(0, 0); glVertex3f(-0.5f, 0.5f, 0.5f);
-    glTexCoord2f(1, 0); glVertex3f(0.5f, 0.5f, 0.5f);
-    glTexCoord2f(1, 1); glVertex3f(0.5f, 0.5f, -0.5f);
-    glTexCoord2f(0, 1); glVertex3f(-0.5f, 0.5f, -0.5f);
-    glNormal3f(0, -1, 0);   // bottom
-    glTexCoord2f(0, 0); glVertex3f(-0.5f, -0.5f, -0.5f);
-    glTexCoord2f(1, 0); glVertex3f(0.5f, -0.5f, -0.5f);
-    glTexCoord2f(1, 1); glVertex3f(0.5f, -0.5f, 0.5f);
-    glTexCoord2f(0, 1); glVertex3f(-0.5f, -0.5f, 0.5f);
+    // الوجه الأمامي (+Z)
+    glNormal3f(0, 0, 1);
+    glTexCoord2f(0, 0);    glVertex3f(-x, 0, z);
+    glTexCoord2f(repX, 0);    glVertex3f(x, 0, z);
+    glTexCoord2f(repX, repY); glVertex3f(x, h, z);
+    glTexCoord2f(0, repY); glVertex3f(-x, h, z);
+
+    // الوجه الخلفي (-Z)
+    glNormal3f(0, 0, -1);
+    glTexCoord2f(0, 0);    glVertex3f(x, 0, -z);
+    glTexCoord2f(repX, 0);    glVertex3f(-x, 0, -z);
+    glTexCoord2f(repX, repY); glVertex3f(-x, h, -z);
+    glTexCoord2f(0, repY); glVertex3f(x, h, -z);
+
+    // الوجه الأيمن (+X)
+    glNormal3f(1, 0, 0);
+    glTexCoord2f(0, 0);    glVertex3f(x, 0, z);
+    glTexCoord2f(repZ, 0);    glVertex3f(x, 0, -z);
+    glTexCoord2f(repZ, repY); glVertex3f(x, h, -z);
+    glTexCoord2f(0, repY); glVertex3f(x, h, z);
+
+    // الوجه الأيسر (-X)
+    glNormal3f(-1, 0, 0);
+    glTexCoord2f(0, 0);    glVertex3f(-x, 0, -z);
+    glTexCoord2f(repZ, 0);    glVertex3f(-x, 0, z);
+    glTexCoord2f(repZ, repY); glVertex3f(-x, h, z);
+    glTexCoord2f(0, repY); glVertex3f(-x, h, -z);
+
+    // الوجه العلوي (+Y)
+    glNormal3f(0, 1, 0);
+    glTexCoord2f(0, 0);    glVertex3f(-x, h, z);
+    glTexCoord2f(repX, 0);    glVertex3f(x, h, z);
+    glTexCoord2f(repX, repZ); glVertex3f(x, h, -z);
+    glTexCoord2f(0, repZ); glVertex3f(-x, h, -z);
+
+    // الوجه السفلي (-Y)
+    glNormal3f(0, -1, 0);
+    glTexCoord2f(0, 0);    glVertex3f(-x, 0, -z);
+    glTexCoord2f(repX, 0);    glVertex3f(x, 0, -z);
+    glTexCoord2f(repX, repZ); glVertex3f(x, 0, z);
+    glTexCoord2f(0, repZ); glVertex3f(-x, 0, z);
     glEnd();
 }
 
-// Runs every frame. Write your drawing here.
-void DrawGLScene()
+// ===================================================================
+//  تهيئة / إعادة ضبط البيئة والعوائق (عند البداية أو الضغط على R)
+// ===================================================================
+void ResetWorld()
 {
-    // the light from lecture 4
+    streetSpeed = startSpeed;
+    floorOffset = 0.0f;
+    wallOffset = 0.0f;
+    isGameOver = false;
+
+    for (int i = 0; i < NUM_OBS; i++)
+    {
+        obsZ[i] = -20.0f - i * obsSpacing; // تبدأ بعيداً أمام اللاعب
+        obsLane[i] = rand() % 3;              // مسار عشوائي (0 أو 1 أو 2)
+        obsType[i] = rand() % 3;              // نوع عشوائي (صندوق، جدار، قماشة)
+    }
+
+    worldReady = true;
+}
+
+// ===================================================================
+//  1) الإضاءة والضباب (المحاضرة 4 و المحاضرة 7)
+// ===================================================================
+void SetupLightingAndFog()
+{
+    glClearColor(skyColor[0], skyColor[1], skyColor[2], 1.0f);
+
     glEnable(GL_LIGHTING);
     glEnable(GL_LIGHT0);
-    GLfloat pos[] = { 1.0f, 1.0f, 1.0f, 0.0f };
-    glLightfv(GL_LIGHT0, GL_POSITION, pos);
+    glLightfv(GL_LIGHT0, GL_POSITION, lightPos);
+    glLightfv(GL_LIGHT0, GL_AMBIENT, lightAmb);
+    glLightfv(GL_LIGHT0, GL_DIFFUSE, lightDiff);
     glEnable(GL_COLOR_MATERIAL);
-    glColor3f(1.0f, 1.0f, 1.0f);         // white material: the picture keeps its colors
+    glEnable(GL_NORMALIZE);
 
-	bindTexture(BRICK);
-    glRotatef(angle, 1.0f, 1.0f, 0.0f);
-    glScalef(1.8f, 1.8f, 1.8f);
-    glEnable(GL_NORMALIZE);              // glScalef changes the normals: this fixes them
-    DrawBox();
+    glEnable(GL_FOG);
+    glFogfv(GL_FOG_COLOR, skyColor);
+    glFogi(GL_FOG_MODE, GL_LINEAR);
+    glFogf(GL_FOG_START, 18.0f);
+    glFogf(GL_FOG_END, 54.0f);
+    glHint(GL_FOG_HINT, GL_NICEST);
+}
+
+// ===================================================================
+//  2) تحديث حركة الشارع والأشجار والعوائق (المحاضرة 2)
+// ===================================================================
+void UpdateWorld()
+{
+    if (!worldReady) ResetWorld();
+
+    // مفتاح R يبدأ لعبة جديدة
+    if (keys['R'])
+    {
+        ResetWorld();
+        return;
+    }
+
+    // في حال انتهاء اللعبة تتوقف حركة الشارع
+    if (isGameOver) return;
+
+    // التحكم اليدوي بالسرعة
+    if (keys['W'] && streetSpeed < maxSpeed) streetSpeed += speedStep;
+    if (keys['S'] && streetSpeed > minSpeed) streetSpeed -= speedStep;
+
+    // التسارع التدريجي التلقائي
+    if (autoSpeed && streetSpeed < maxSpeed) streetSpeed += autoAccel;
+
+    // تحريك صور الأرضية والجدران
+    floorOffset += streetSpeed / 2.0f;
+    wallOffset += streetSpeed / 2.5f;
+    if (floorOffset >= 1.0f) floorOffset -= 1.0f;
+    if (wallOffset >= 1.0f) wallOffset -= 1.0f;
+
+    // تحريك الأشجار وتكرارها
+    for (int i = 0; i < NUM_TREES; i++)
+    {
+        treeZ[i] += streetSpeed;
+        if (treeZ[i] > Z_NEAR)
+            treeZ[i] -= treeSpan;
+    }
+
+    // تحريك العوائق وإعادتها لآخر الشارع (داخل الضباب) بمسار ونوع عشوائيين
+    for (int i = 0; i < NUM_OBS; i++)
+    {
+        obsZ[i] += streetSpeed;
+        if (obsZ[i] > 7.5f)
+        {
+            obsZ[i] -= NUM_OBS * obsSpacing; // يعود لمسافة ~ -57.5 (خلف الضباب تماماً)
+            obsLane[i] = rand() % 3;
+            obsType[i] = rand() % 3;
+        }
+    }
+}
+
+// ===================================================================
+//  3) رسم الشارع (الأرضية + الجدران الجانبية)
+// ===================================================================
+void DrawStreet()
+{
+    float length = Z_NEAR - Z_FAR;
+    float tileSize = 2.0f;
+    float brickSize = 2.5f;
+
+    float floorRepX = (STREET_HALF * 2.0f) / tileSize;
+    float floorRepZ = length / tileSize;
+    float wallRepZ = length / brickSize;
+    float wallRepY = WALL_HEIGHT / brickSize;
+
+    setColor(WHITE);
+
+    bindTexture(TILE);
+    glBegin(GL_QUADS);
+    glNormal3f(0.0f, 1.0f, 0.0f);
+    glTexCoord2f(0.0f, 0.0f + floorOffset); glVertex3f(-STREET_HALF, FLOOR_Y, Z_NEAR);
+    glTexCoord2f(floorRepX, 0.0f + floorOffset); glVertex3f(STREET_HALF, FLOOR_Y, Z_NEAR);
+    glTexCoord2f(floorRepX, floorRepZ + floorOffset); glVertex3f(STREET_HALF, FLOOR_Y, Z_FAR);
+    glTexCoord2f(0.0f, floorRepZ + floorOffset); glVertex3f(-STREET_HALF, FLOOR_Y, Z_FAR);
+    glEnd();
+
+    bindTexture(BRICK);
+    glBegin(GL_QUADS);
+    // الجدار الأيسر
+    glNormal3f(1.0f, 0.0f, 0.0f);
+    glTexCoord2f(0.0f + wallOffset, 0.0f);     glVertex3f(-STREET_HALF, FLOOR_Y, Z_NEAR);
+    glTexCoord2f(wallRepZ + wallOffset, 0.0f);     glVertex3f(-STREET_HALF, FLOOR_Y, Z_FAR);
+    glTexCoord2f(wallRepZ + wallOffset, wallRepY); glVertex3f(-STREET_HALF, WALL_HEIGHT, Z_FAR);
+    glTexCoord2f(0.0f + wallOffset, wallRepY); glVertex3f(-STREET_HALF, WALL_HEIGHT, Z_NEAR);
+
+    // الجدار الأيمن
+    glNormal3f(-1.0f, 0.0f, 0.0f);
+    glTexCoord2f(wallRepZ + wallOffset, 0.0f);     glVertex3f(STREET_HALF, FLOOR_Y, Z_FAR);
+    glTexCoord2f(0.0f + wallOffset, 0.0f);     glVertex3f(STREET_HALF, FLOOR_Y, Z_NEAR);
+    glTexCoord2f(0.0f + wallOffset, wallRepY); glVertex3f(STREET_HALF, WALL_HEIGHT, Z_NEAR);
+    glTexCoord2f(wallRepZ + wallOffset, wallRepY); glVertex3f(STREET_HALF, WALL_HEIGHT, Z_FAR);
+    glEnd();
+
     glDisable(GL_TEXTURE_2D);
+}
 
+// ===================================================================
+//  4) رسم الأشجار الحقيقية (المحاضرة 6)
+// ===================================================================
+void DrawTrees()
+{
+    if (tree == NULL)
+    {
+        tree = new Model_3DS();
+        tree->Load("M_TREE5.3DS");
+        BARK.LoadBMP("BARK.bmp");
+        Leaf.LoadBMP("Leaf.bmp");
+        tree->Materials[0].tex = BARK;
+        tree->Materials[1].tex = Leaf;
+    }
+
+    setColor(WHITE);
+    tree->scale = 0.04f;
+
+    for (int i = 0; i < NUM_TREES; i++)
+    {
+        tree->pos.x = treeX[i];
+        tree->pos.y = FLOOR_Y;
+        tree->pos.z = treeZ[i];
+        tree->Draw();
+    }
+
+    glDisable(GL_TEXTURE_2D);
+}
+
+// ===================================================================
+//  5) رسم العوائق المعتمة أولاً (صندوق + جدار + أعمدة القماشة)
+// ===================================================================
+void DrawObstaclesOpaque()
+{
+    for (int i = 0; i < NUM_OBS; i++)
+    {
+        glPushMatrix();
+        glTranslatef(LANE_X[obsLane[i]], FLOOR_Y, obsZ[i]);
+
+        if (obsType[i] == OBS_CRATE)
+        {
+            // صندوق خشبي منخفض (يقفز اللاعب فوقه)
+            setColor(WHITE);
+            bindTexture(CRATE);
+            DrawBox(1.5f, 1.1f, 1.5f, 1.0f, 1.0f, 1.0f);
+            glDisable(GL_TEXTURE_2D);
+        }
+        else if (obsType[i] == OBS_WALL)
+        {
+            // جدار حجري عالٍ (يغيّر اللاعب المسار)
+            setColor(WHITE);
+            bindTexture(BRICK);
+            DrawBox(1.8f, 2.8f, 0.9f, 1.2f, 1.8f, 0.6f);
+            glDisable(GL_TEXTURE_2D);
+        }
+        else if (obsType[i] == OBS_CLOTH)
+        {
+            // العمودان الخشبيان والعارضة العلوية لحمل القماشة
+            glDisable(GL_TEXTURE_2D);
+            setColor(BROWN);
+
+            // العمود الأيسر
+            glPushMatrix();
+            glTranslatef(-0.95f, 0.0f, 0.0f);
+            DrawBox(0.14f, 2.6f, 0.14f, 1.0f, 1.0f, 1.0f);
+            glPopMatrix();
+
+            // العمود الأيمن
+            glPushMatrix();
+            glTranslatef(0.95f, 0.0f, 0.0f);
+            DrawBox(0.14f, 2.6f, 0.14f, 1.0f, 1.0f, 1.0f);
+            glPopMatrix();
+
+            // العارضة العلوية
+            glPushMatrix();
+            glTranslatef(0.0f, 2.48f, 0.0f);
+            DrawBox(2.04f, 0.12f, 0.14f, 1.0f, 1.0f, 1.0f);
+            glPopMatrix();
+        }
+        glPopMatrix();
+    }
+}
+
+// ===================================================================
+//  6) رسم العوائق الشفافة أخيراً (القماشة المعلقة - المحاضرة 6)
+// ===================================================================
+void DrawObstaclesTransparent()
+{
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_LIGHTING); // لضمان ظهور لون القماشة وشفافيتها بوضوح
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    for (int i = 0; i < NUM_OBS; i++)
+    {
+        if (obsType[i] != OBS_CLOTH) continue;
+
+        glPushMatrix();
+        glTranslatef(LANE_X[obsLane[i]], FLOOR_Y, obsZ[i]);
+
+        // القماشة الشفافة (مرفوعة عن الأرض 1.15 وحدة لينزلق اللاعب تحتها)
+        glColor4f(0.85f, 0.18f, 0.35f, 0.55f);
+        glBegin(GL_QUADS);
+        glVertex3f(-0.90f, 1.15f, 0.0f);
+        glVertex3f(0.90f, 1.15f, 0.0f);
+        glVertex3f(0.90f, 2.48f, 0.0f);
+        glVertex3f(-0.90f, 2.48f, 0.0f);
+        glEnd();
+        glPopMatrix();
+    }
+
+    glDisable(GL_BLEND);
+    glEnable(GL_LIGHTING);
+}
+
+// ===================================================================
+//  دالة الرسم الرئيسية
+// ===================================================================
+void DrawGLScene()
+{
+    // 1) الكاميرا الثابتة (المحاضرة 3)
+    glLoadIdentity();
+    gluLookAt(0.0f, 3.0f, 6.5f,
+        0.0f, 1.0f, -15.0f,
+        0.0f, 1.0f, 0.0f);
+
+    // 2) الإضاءة والضباب (المحاضرتان 4 و 7)
+    SetupLightingAndFog();
+
+    // 3) تحديث حركة العالم
+    UpdateWorld();
+
+    // 4) رسم كل الأجسام المعتمة أولاً
+    DrawStreet();
+    DrawTrees();
+    DrawObstaclesOpaque();
+
+    // --- هنا سيضيف رفيقك رسم: ظل اللاعب + اللاعب + العملات الذهبية ---
+
+    // 5) رسم الأجسام الشفافة أخيراً (القماشة الشفافة)
+    DrawObstaclesTransparent();
+
+    glDisable(GL_FOG);
     glDisable(GL_LIGHTING);
+
+    // --- هنا سيضيف رفيقك رسم واجهة الشاشة (الأرواح + العملات + الشاشة الحمراء) ---
 }
