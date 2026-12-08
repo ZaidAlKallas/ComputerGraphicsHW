@@ -139,6 +139,7 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="Player.h" />
     <ClInclude Include="utilities.h" />
     <ClInclude Include="window.h" />
   </ItemGroup>

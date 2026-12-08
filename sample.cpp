@@ -1,16 +1,17 @@
 #include "window.h"
 #include "utilities.h"
+#include "Player.h"
 #include "Model_3DS.h"
 
 // ===================================================================
 //  ثوابت المشهد (مشتركة بينك وبين رفيقك للدمج بسهولة)
 // ===================================================================
-float FLOOR_Y = 0.0f;
-float STREET_HALF = 4.5f;    // عرض الشارع الكلي = 9 وحدات
-float WALL_HEIGHT = 4.5f;
-float Z_NEAR = 10.0f;   // خلف الكاميرا
-float Z_FAR = -55.0f;  // نهاية الشارع داخل الضباب
-float LANE_X[3] = { -2.2f, 0.0f, 2.2f };
+const float FLOOR_Y = 0.0f;
+const float STREET_HALF = 4.5f;    // عرض الشارع الكلي = 9 وحدات
+const float WALL_HEIGHT = 4.5f;
+const float Z_NEAR = 10.0f;   // خلف الكاميرا
+const float Z_FAR = -55.0f;  // نهاية الشارع داخل الضباب
+const float LANE_X[3] = { -2.2f, 0.0f, 2.2f };
 
 // أنواع العوائق الثلاثة
 const int OBS_CRATE = 0;     // صندوق خشبي (يقفز فوقه)
@@ -23,16 +24,21 @@ const int OBS_CLOTH = 2;     // قماشة شفافة بين عمودين (ين�
 bool  worldReady = false;   // لتهيئة العوائق مرة واحدة في أول فريم
 bool  isGameOver = false;   // سيغيّرها رفيقك إلى true عند انتهاء الأرواح
 
-float startSpeed = 0.14f;   // السرعة الابتدائية
+const float startSpeed = 0.14f;   // السرعة الابتدائية
 float streetSpeed = 0.14f;   // السرعة الحالية للشارع والعوائق والأشجار
-float minSpeed = 0.05f;   // أقل سرعة مسموحة
-float maxSpeed = 0.45f;   // أقصى سرعة مسموحة
+const float minSpeed = 0.05f;   // أقل سرعة مسموحة
+const float maxSpeed = 0.45f;   // أقصى سرعة مسموحة
 float speedStep = 0.005f;  // مقدار التغيير اليدوي بـ W و S
 float autoAccel = 0.0001f; // التسارع التلقائي التدريجي
 bool  autoSpeed = true;
 
 float floorOffset = 0.0f;
 float wallOffset = 0.0f;
+
+// ===================================================================
+//  Player status and constants
+// ===================================================================
+Player player;
 
 // ===================================================================
 //  متغيرات الأشجار الحقيقية (المحاضرة 6)
@@ -55,23 +61,23 @@ float treeSpan = 60.0f;
 //  متغيرات العوائق (مصفوفات بسيطة جاهزة لاختبار الاصطدام عند رفيقك)
 // ===================================================================
 const int NUM_OBS = 5;       // عدد العوائق النشطة على طول الشارع
-float obsSpacing = 13.0f;   // المسافة بين كل عائق والذي يليه
+const float obsSpacing = 13.0f;   // المسافة بين كل عائق والذي يليه
 int   obsLane[NUM_OBS];        // مسار العائق: 0 (يسار)، 1 (وسط)، 2 (يمين)
 int   obsType[NUM_OBS];        // نوع العائق: OBS_CRATE أو OBS_WALL أو OBS_CLOTH
 float obsZ[NUM_OBS];           // موقع العائق على محور Z
 
 // لون السماء والضباب (المحاضرة 7)
-GLfloat skyColor[] = { 0.78f, 0.74f, 0.64f, 1.0f };
+const GLfloat skyColor[] = { 0.78f, 0.74f, 0.64f, 1.0f };
 
 // إعدادات الإضاءة (المحاضرة 4)
-GLfloat lightPos[] = { 6.0f, 14.0f, 6.0f, 0.0f };
-GLfloat lightAmb[] = { 0.45f, 0.45f, 0.45f, 1.0f };
-GLfloat lightDiff[] = { 0.85f, 0.82f, 0.75f, 1.0f };
+const GLfloat lightPos[] = { 6.0f, 14.0f, 6.0f, 0.0f };
+const GLfloat lightAmb[] = { 0.45f, 0.45f, 0.45f, 1.0f };
+const GLfloat lightDiff[] = { 0.85f, 0.82f, 0.75f, 1.0f };
 
 // ===================================================================
 //  دالة مساعدة: رسم متوازي مستطيلات قاعدته على y = 0 مع نواظم وإكساء
 // ===================================================================
-void DrawBox(float w, float h, float d, float repX, float repY, float repZ)
+static void DrawBox(float w, float h, float d, float repX, float repY, float repZ)
 {
     float x = w / 2.0f;
     float z = d / 2.0f;
@@ -124,7 +130,7 @@ void DrawBox(float w, float h, float d, float repX, float repY, float repZ)
 // ===================================================================
 //  تهيئة / إعادة ضبط البيئة والعوائق (عند البداية أو الضغط على R)
 // ===================================================================
-void ResetWorld()
+static void ResetWorld()
 {
     streetSpeed = startSpeed;
     floorOffset = 0.0f;
@@ -144,7 +150,7 @@ void ResetWorld()
 // ===================================================================
 //  1) الإضاءة والضباب (المحاضرة 4 و المحاضرة 7)
 // ===================================================================
-void SetupLightingAndFog()
+static void SetupLightingAndFog()
 {
     glClearColor(skyColor[0], skyColor[1], skyColor[2], 1.0f);
 
@@ -167,7 +173,7 @@ void SetupLightingAndFog()
 // ===================================================================
 //  2) تحديث حركة الشارع والأشجار والعوائق (المحاضرة 2)
 // ===================================================================
-void UpdateWorld()
+static void UpdateWorld()
 {
     if (!worldReady) ResetWorld();
 
@@ -175,6 +181,7 @@ void UpdateWorld()
     if (keys['R'])
     {
         ResetWorld();
+        player.Reset();
         return;
     }
 
@@ -182,8 +189,8 @@ void UpdateWorld()
     if (isGameOver) return;
 
     // التحكم اليدوي بالسرعة
-    if (keys['W'] && streetSpeed < maxSpeed) streetSpeed += speedStep;
-    if (keys['S'] && streetSpeed > minSpeed) streetSpeed -= speedStep;
+    if (keys['W'] && keys[VK_UP] && streetSpeed < maxSpeed) streetSpeed += speedStep;
+    if (keys['S'] && keys[VK_DOWN] && streetSpeed > minSpeed) streetSpeed -= speedStep;
 
     // التسارع التدريجي التلقائي
     if (autoSpeed && streetSpeed < maxSpeed) streetSpeed += autoAccel;
@@ -218,7 +225,7 @@ void UpdateWorld()
 // ===================================================================
 //  3) رسم الشارع (الأرضية + الجدران الجانبية)
 // ===================================================================
-void DrawStreet()
+static void DrawStreet()
 {
     float length = Z_NEAR - Z_FAR;
     float tileSize = 2.0f;
@@ -263,7 +270,7 @@ void DrawStreet()
 // ===================================================================
 //  4) رسم الأشجار الحقيقية (المحاضرة 6)
 // ===================================================================
-void DrawTrees()
+static void DrawTrees()
 {
     if (tree == NULL)
     {
@@ -292,7 +299,7 @@ void DrawTrees()
 // ===================================================================
 //  5) رسم العوائق المعتمة أولاً (صندوق + جدار + أعمدة القماشة)
 // ===================================================================
-void DrawObstaclesOpaque()
+static void DrawObstaclesOpaque()
 {
     for (int i = 0; i < NUM_OBS; i++)
     {
@@ -346,7 +353,7 @@ void DrawObstaclesOpaque()
 // ===================================================================
 //  6) رسم العوائق الشفافة أخيراً (القماشة المعلقة - المحاضرة 6)
 // ===================================================================
-void DrawObstaclesTransparent()
+static void DrawObstaclesTransparent()
 {
     glDisable(GL_TEXTURE_2D);
     glDisable(GL_LIGHTING); // لضمان ظهور لون القماشة وشفافيتها بوضوح
@@ -379,8 +386,11 @@ void DrawObstaclesTransparent()
 // ===================================================================
 //  دالة الرسم الرئيسية
 // ===================================================================
-void DrawGLScene()
+static void DrawGLScene()
 {
+	player.Draw_UI();
+	player.Draw_Player();
+
     // 1) الكاميرا الثابتة (المحاضرة 3)
     glLoadIdentity();
     gluLookAt(0.0f, 3.0f, 6.5f,
@@ -406,5 +416,4 @@ void DrawGLScene()
     glDisable(GL_FOG);
     glDisable(GL_LIGHTING);
 
-    // --- هنا سيضيف رفيقك رسم واجهة الشاشة (الأرواح + العملات + الشاشة الحمراء) ---
 }

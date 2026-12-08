@@ -3,7 +3,7 @@
 
 enum Color
 {
-	RED, GREEN, BLUE, DARKBLUE, YELLOW, CYAN, MAGENTA, WHITE, BLACK, GRAY, ORANGE, PINK, BROWN, PURPLE, LIME, TEAL, NAVY, MAROON, OLIVE, SILVER, GOLD
+	RED, GREEN, BLUE, DARKBLUE, YELLOW, CYAN, MAGENTA, WHITE, BLACK, GRAY, ORANGE, PINK, BROWN, PURPLE, LIME, TEAL, NAVY, MAROON, OLIVE, SILVER, GOLD, HUMAN_SKIN
 };
 
 static void setColor(Color color)
@@ -31,6 +31,7 @@ static void setColor(Color color)
 	case OLIVE:    glColor3f(0.5f, 0.5f, 0.0f);    break;
 	case SILVER:   glColor3f(0.75f, 0.75f, 0.75f); break;
 	case GOLD:     glColor3f(1.0f, 0.84f, 0.0f);   break;
+	case HUMAN_SKIN: glColor3f(1.0f, 0.8f, 0.6f);  break;
 	default:       glColor3f(1.0f, 1.0f, 1.0f);    break; // Default to white if color is not recognized
 	}
 }
@@ -51,3 +52,32 @@ static void bindTexture(Texture texture)
 	}
 }
 
+static void DrawSquare()
+{
+	glBegin(GL_QUADS);
+	glVertex3f(-0.5f, -0.5f, 0.0f);
+	glVertex3f(0.5f, -0.5f, 0.0f);
+	glVertex3f(0.5f, 0.5f, 0.0f);
+	glVertex3f(-0.5f, 0.5f, 0.0f);
+	glEnd();
+}
+
+static void Draw_Cubic(float w, float h, float d)
+{
+	float x = w / 2, y = h / 2, z = d / 2;
+	glBegin(GL_QUADS);
+	glNormal3f(0, 0, 1);  glVertex3f(-x, -y, z); glVertex3f(x, -y, z); glVertex3f(x, y, z); glVertex3f(-x, y, z);
+	glNormal3f(0, 0, -1); glVertex3f(-x, -y, -z); glVertex3f(-x, y, -z); glVertex3f(x, y, -z); glVertex3f(x, -y, -z);
+	glNormal3f(1, 0, 0);  glVertex3f(x, -y, -z); glVertex3f(x, y, -z); glVertex3f(x, y, z); glVertex3f(x, -y, z);
+	glNormal3f(-1, 0, 0); glVertex3f(-x, -y, -z); glVertex3f(-x, -y, z); glVertex3f(-x, y, z); glVertex3f(-x, y, -z);
+	glNormal3f(0, 1, 0);  glVertex3f(-x, y, -z); glVertex3f(-x, y, z); glVertex3f(x, y, z); glVertex3f(x, y, -z);
+	glNormal3f(0, -1, 0); glVertex3f(-x, -y, -z); glVertex3f(x, -y, -z); glVertex3f(x, -y, z); glVertex3f(-x, -y, z);
+	glEnd();
+}
+
+void DrawSphere(float radius)
+{
+	GLUquadric* q = gluNewQuadric();
+	gluSphere(q, radius, 32, 32);
+	gluDeleteQuadric(q);
+}
