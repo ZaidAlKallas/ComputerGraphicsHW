@@ -66,6 +66,13 @@ int   obsLane[NUM_OBS];        // مسار العائق: 0 (يسار)، 1 (وس�
 int   obsType[NUM_OBS];        // نوع العائق: OBS_CRATE أو OBS_WALL أو OBS_CLOTH
 float obsZ[NUM_OBS];           // موقع العائق على محور Z
 
+const int NUM_COINS = 10;
+const float coinSpacing = 8.0f;
+int coinLane[NUM_COINS];
+float coinY[NUM_COINS];
+float coinZ[NUM_COINS];
+bool coinCollected[NUM_COINS];
+
 // لون السماء والضباب (المحاضرة 7)
 const GLfloat skyColor[] = { 0.78f, 0.74f, 0.64f, 1.0f };
 
@@ -144,6 +151,14 @@ static void ResetWorld()
         obsType[i] = rand() % 3;              // نوع عشوائي (صندوق، جدار، قماشة)
     }
 
+    for (int i = 0; i < NUM_COINS; i++)
+    {
+        coinZ[i] = -12.0f - i * coinSpacing;
+        coinLane[i] = i % 3;
+        coinY[i] = (i % 4 == 0) ? 2.7f : 1.15f;
+        coinCollected[i] = false;
+    }
+
     worldReady = true;
 }
 
@@ -218,6 +233,37 @@ static void UpdateWorld()
             obsZ[i] -= NUM_OBS * obsSpacing; // يعود لمسافة ~ -57.5 (خلف الضباب تماماً)
             obsLane[i] = rand() % 3;
             obsType[i] = rand() % 3;
+        }
+
+        if (fabsf(obsZ[i]) < 0.75f &&
+            fabsf(LANE_X[obsLane[i]] - player.GetX()) < 0.8f)
+        {
+            bool x = obsType[i] == OBS_CRATE && player.GetJumpY() < 0.7f;
+            bool y = obsType[i] == OBS_CLOTH && !player.IsCrouching();
+            if (x || y || obsType[i] == OBS_WALL) {
+                player.DecreaseLives();
+				if (player.GetLives() <= 0) isGameOver = true;
+            }
+        }
+    }
+
+    for (int i = 0; i < NUM_COINS; i++)
+    {
+        coinZ[i] += streetSpeed;
+        if (coinZ[i] > 7.5f)
+        {
+            coinZ[i] -= NUM_COINS * coinSpacing;
+            coinLane[i] = rand() % 3;
+            coinY[i] = (rand() % 4 == 0) ? 2.7f : 1.15f;
+            coinCollected[i] = false;
+        }
+
+        if (!coinCollected[i] && fabsf(coinZ[i]) < 0.75f &&
+            fabsf(LANE_X[coinLane[i]] - player.GetX()) < 0.8f &&
+            fabsf(coinY[i] - (1.15f + player.GetJumpY())) < 0.7f)
+        {
+            coinCollected[i] = true;
+            player.IncreaseScore();
         }
     }
 }
@@ -383,13 +429,31 @@ static void DrawObstaclesTransparent()
     glEnable(GL_LIGHTING);
 }
 
+static void DrawCoins()
+{
+    glEnable(GL_LIGHTING);
+    glDisable(GL_TEXTURE_2D);
+    setColor(GOLD);
+
+    for (int i = 0; i < NUM_COINS; i++)
+    {
+        if (coinCollected[i]) continue;
+
+        glPushMatrix();
+        glTranslatef(LANE_X[coinLane[i]], coinY[i], coinZ[i]);
+        glRotatef(angle * 2.0f, 0.0f, 1.0f, 0.0f);
+        glScalef(0.28f, 0.28f, 0.10f);
+        DrawSphere(1.0f);
+        glPopMatrix();
+    }
+}
+
 // ===================================================================
 //  دالة الرسم الرئيسية
 // ===================================================================
 static void DrawGLScene()
 {
-	player.Draw_UI();
-	player.Draw_Player();
+    player.Draw_UI();
 
     // 1) الكاميرا الثابتة (المحاضرة 3)
     glLoadIdentity();
@@ -401,19 +465,33 @@ static void DrawGLScene()
     SetupLightingAndFog();
 
     // 3) تحديث حركة العالم
+    player.Update();
     UpdateWorld();
 
     // 4) رسم كل الأجسام المعتمة أولاً
     DrawStreet();
     DrawTrees();
     DrawObstaclesOpaque();
-
-    // --- هنا سيضيف رفيقك رسم: ظل اللاعب + اللاعب + العملات الذهبية ---
+    DrawCoins();
+    player.Draw_Player(lightPos);
 
     // 5) رسم الأجسام الشفافة أخيراً (القماشة الشفافة)
     DrawObstaclesTransparent();
 
     glDisable(GL_FOG);
     glDisable(GL_LIGHTING);
+
+    if (isGameOver)
+    {
+        glPushMatrix();
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);   // the blend function
+        glEnable(GL_BLEND);
+        glTranslated(0, 0, 1);
+        glColor4f(1.0f, 0.0f, 0.0f, 0.4f);   // alpha = 0.5
+        glScalef(15.0f, 15.0f, 15.0f);
+        DrawSquare();
+        glDisable(GL_BLEND);
+        glPopMatrix();
+    }
 
 }
