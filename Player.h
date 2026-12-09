@@ -1,5 +1,6 @@
 #pragma once
 #include "utilities.h"
+#include "sound.h"
 #include <iostream>
 #include "math3d.h"
 #include <cmath>
@@ -94,11 +95,13 @@ public:
 	void MoveLeft() {
 		if (Lane > -1) {
 			Lane--;
+			playSound(SFX_LANE);
 		}
 	}
 	void MoveRight() {
 		if (Lane < 1) {
 			Lane++;
+			playSound(SFX_LANE);
 		}
 	}
 
@@ -106,6 +109,7 @@ public:
 		if (Lives > 0 && isGettingHit >= 120) {
 			Lives--;
 			isGettingHit = 0;
+			if (Lives > 0) playSound(SFX_HIT);
 		}
 	}
 
@@ -145,6 +149,7 @@ public:
 
 		if ((keys[VK_SPACE] || keys['W'] || keys[VK_UP]) && !jumpKeyDown && jumpY <= 0.0f) {
 			jumpVelocity = 0.18f;
+			playSound(SFX_JUMP);
 		}
 		jumpKeyDown = keys[VK_SPACE] || keys['W'] || keys[VK_UP];
 
@@ -154,7 +159,12 @@ public:
 			jumpY = 0.0f;
 			jumpVelocity = 0.0f;
 		}
-		crouching = keys['S'] || keys[VK_DOWN];
+
+		bool nowCrouching = keys['S'] || keys[VK_DOWN];
+		if (nowCrouching && !crouching) {
+			playSound(SFX_SLIDE);
+		}
+		crouching = nowCrouching;
 	}
 
 	void Draw_Player(const GLfloat lightPos[4]) {

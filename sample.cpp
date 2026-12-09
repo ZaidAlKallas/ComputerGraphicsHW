@@ -1,5 +1,6 @@
 #include "window.h"
 #include "utilities.h"
+#include "sound.h"
 #include "Player.h"
 #include "Model_3DS.h"
 
@@ -22,12 +23,14 @@ const int OBS_CLOTH = 2;     // قماشة شفافة بين عمودين (ين�
 //  حالة اللعبة ومتغيرات السرعة (المحاضرة 2)
 // ===================================================================
 bool  worldReady = false;   // لتهيئة العوائق مرة واحدة في أول فريم
-bool  isGameOver = false;   // سيغيّرها رفيقك إلى true عند انتهاء الأرواح
+bool  isGameOver = false;   // تصبح true عند انتهاء الأرواح
+bool  prevR = false;        // لمنع تكرار صوت البداية أثناء إبقاء R مضغوطاً
+int   whooshCooldown = 0;   // فاصل زمني بسيط بين أصوات المرور السريع
 
 const float startSpeed = 0.14f;   // السرعة الابتدائية
 float streetSpeed = 0.14f;   // السرعة الحالية للشارع والعوائق والأشجار
 const float minSpeed = 0.05f;   // أقل سرعة مسموحة
-const float maxSpeed = 0.45f;   // أقصى سرعة مسموحة
+const float maxSpeed = 1.0f;   // أقصى سرعة مسموحة
 float speedStep = 0.005f;  // مقدار التغيير اليدوي بـ W و S
 float autoAccel = 0.0001f; // التسارع التلقائي التدريجي
 bool  autoSpeed = true;
@@ -58,7 +61,7 @@ float treeZ[NUM_TREES] = {
 float treeSpan = 60.0f;
 
 // ===================================================================
-//  متغيرات العوائق (مصفوفات بسيطة جاهزة لاختبار الاصطدام عند رفيقك)
+//  متغيرات العوائق والعملات
 // ===================================================================
 const int NUM_OBS = 5;       // عدد العوائق النشطة على طول الشارع
 const float obsSpacing = 13.0f;   // المسافة بين كل عائق والذي يليه
@@ -143,6 +146,7 @@ static void ResetWorld()
     floorOffset = 0.0f;
     wallOffset = 0.0f;
     isGameOver = false;
+    whooshCooldown = 0;
 
     for (int i = 0; i < NUM_OBS; i++)
     {
@@ -159,6 +163,7 @@ static void ResetWorld()
         coinCollected[i] = false;
     }
 
+    playSound(SFX_START);
     worldReady = true;
 }
 
@@ -192,16 +197,20 @@ static void UpdateWorld()
 {
     if (!worldReady) ResetWorld();
 
-    // مفتاح R يبدأ لعبة جديدة
-    if (keys['R'])
+    // مفتاح R يبدأ لعبة جديدة (مرة واحدة لكل ضغطة)
+    if (keys['R'] && !prevR)
     {
+        prevR = true;
         ResetWorld();
         player.Reset();
         return;
     }
+    prevR = keys['R'];
 
     // في حال انتهاء اللعبة تتوقف حركة الشارع
     if (isGameOver) return;
+
+    if (whooshCooldown > 0) whooshCooldown--;
 
     // التحكم اليدوي بالسرعة
     if (keys['W'] && keys[VK_UP] && streetSpeed < maxSpeed) streetSpeed += speedStep;
@@ -219,15 +228,25 @@ static void UpdateWorld()
     // تحريك الأشجار وتكرارها
     for (int i = 0; i < NUM_TREES; i++)
     {
+        //float prevZ = treeZ[i];
         treeZ[i] += streetSpeed;
+
+        //if (i % 2 == 0 && prevZ < 0.0f && treeZ[i] >= 0.0f && streetSpeed > 0.22f && whooshCooldown == 0)
+        //{
+        //    playSound(SFX_WHOOSH);
+        //    whooshCooldown = 14;
+        //}
+
         if (treeZ[i] > Z_NEAR)
             treeZ[i] -= treeSpan;
     }
 
-    // تحريك العوائق وإعادتها لآخر الشارع (داخل الضباب) بمسار ونوع عشوائيين
+    // تحريك العوائق واختبار الاصطدام 
     for (int i = 0; i < NUM_OBS; i++)
     {
+        float prevZ = obsZ[i];
         obsZ[i] += streetSpeed;
+
         if (obsZ[i] > 7.5f)
         {
             obsZ[i] -= NUM_OBS * obsSpacing; // يعود لمسافة ~ -57.5 (خلف الضباب تماماً)
@@ -242,11 +261,21 @@ static void UpdateWorld()
             bool y = obsType[i] == OBS_CLOTH && !player.IsCrouching();
             if (x || y || obsType[i] == OBS_WALL) {
                 player.DecreaseLives();
-				if (player.GetLives() <= 0) isGameOver = true;
+                if (!isGameOver && player.GetLives() <= 0) {
+                    isGameOver = true;
+                    playSound(SFX_GAMEOVER);
+                }
             }
         }
+
+        //if (!isGameOver && prevZ < 0.0f && obsZ[i] >= 0.0f && whooshCooldown == 0)
+        //{
+        //    playSound(SFX_WHOOSH);
+        //    whooshCooldown = 12;
+        //}
     }
 
+    // تحريك العملات واختبار التقاطها
     for (int i = 0; i < NUM_COINS; i++)
     {
         coinZ[i] += streetSpeed;
@@ -264,6 +293,7 @@ static void UpdateWorld()
         {
             coinCollected[i] = true;
             player.IncreaseScore();
+            playSound(SFX_COIN);
         }
     }
 }
@@ -493,5 +523,4 @@ static void DrawGLScene()
         glDisable(GL_BLEND);
         glPopMatrix();
     }
-
 }
