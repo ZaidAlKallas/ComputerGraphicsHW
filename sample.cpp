@@ -66,8 +66,8 @@ int   obsLane[NUM_OBS];        // مسار العائق: 0 (يسار)، 1 (وس�
 int   obsType[NUM_OBS];        // نوع العائق: OBS_CRATE أو OBS_WALL أو OBS_CLOTH
 float obsZ[NUM_OBS];           // موقع العائق على محور Z
 
-const int NUM_COINS = 10;
-const float coinSpacing = 8.0f;
+const int NUM_COINS = 8;
+const float coinSpacing = 16.0f;
 int coinLane[NUM_COINS];
 float coinY[NUM_COINS];
 float coinZ[NUM_COINS];

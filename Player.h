@@ -3,10 +3,11 @@
 #include <iostream>
 #include "math3d.h"
 #include <cmath>
+#include <string>
 
 class Player {
 	const float JUMP_HEIGHT = 1.5f;
-	const float PLAYER_BASE_Y = 2.0f;
+	const float PLAYER_BASE_Y = 1.9f;
 	const float LANE_WIDTH = 2.0f;
 	const int MAX_LIVES = 3;
 
@@ -34,6 +35,13 @@ class Player {
 		glTranslatef(goToLane, PLAYER_BASE_Y + jumpY + (crouching ? -0.7f : 0.0f), 0.0f);
 		if (crouching)
 			glScalef(1.0f, 0.65f, 1.0f);
+
+		if (isGettingHit < 120) {
+			// Make the player blink and transparent when hit
+			if (isGettingHit % 20 < 10)
+				glBlendFunc(GL_ONE, GL_ONE);
+			glEnable(GL_BLEND);
+		}
 
 		// Head
 		glTranslated(0, -0.5, 0);
@@ -123,22 +131,22 @@ public:
 		}
 		goToLane = roundf(goToLane * 10.0f) / 10.0f;
 
-		if (keys['A'] && !isMoved) {
+		if ((keys['A'] || keys[VK_LEFT]) && !isMoved) {
 			MoveLeft();
 			isMoved = true;
 		}
-		if (keys['D'] && !isMoved) {
+		if ((keys['D'] || keys[VK_RIGHT]) && !isMoved) {
 			MoveRight();
 			isMoved = true;
 		}
-		else if (!keys['A'] && !keys['D']) {
+		else if (!keys['A'] && !keys['D'] && !keys[VK_LEFT] && !keys[VK_RIGHT]) {
 			isMoved = false;
 		}
 
-		if ((keys[VK_SPACE] || keys['W']) && !jumpKeyDown && jumpY <= 0.0f) {
+		if ((keys[VK_SPACE] || keys['W'] || keys[VK_UP]) && !jumpKeyDown && jumpY <= 0.0f) {
 			jumpVelocity = 0.18f;
 		}
-		jumpKeyDown = keys[VK_SPACE] || keys['W'];
+		jumpKeyDown = keys[VK_SPACE] || keys['W'] || keys[VK_UP];
 
 		jumpY += jumpVelocity;
 		jumpVelocity -= 0.011f;
@@ -205,6 +213,10 @@ public:
 		setColor(GOLD);
 		glTranslated(1.4, 1.8, 0);
 		glScaled(0.2, 0.2, 0.2);
+
+		char* scoreText = new char[20];
+		sprintf_s(scoreText, 20, "Score: %d", Score);
+		DrawText2D(350, 440, scoreText, 1.0f, 0.84f, 0.0f); // Gold text near top-left
 		for (int i = 0; i < Score; i++)
 		{
 			DrawSquare();

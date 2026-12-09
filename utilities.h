@@ -81,3 +81,59 @@ void DrawSphere(float radius)
 	gluSphere(q, radius, 32, 32);
 	gluDeleteQuadric(q);
 }
+
+GLuint fontBase = 0; // Stores our OpenGL font display lists
+
+// 1. Builds the Windows font (runs automatically the first time you draw text)
+void InitFont(int size = 24, const char* fontName = "Arial")
+{
+	fontBase = glGenLists(96); // Create storage for 96 ASCII characters
+	HFONT font = CreateFontA(
+		-size, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+		ANSI_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+		ANTIALIASED_QUALITY, FF_DONTCARE | DEFAULT_PITCH, fontName
+	);
+	HFONT oldFont = (HFONT)SelectObject(hDC, font);
+	wglUseFontBitmapsA(hDC, 32, 96, fontBase); // Convert characters 32..127 to OpenGL lists
+	SelectObject(hDC, oldFont);
+	DeleteObject(font);
+}
+
+// 2. Draws 2D text at screen pixel coordinates (x, y)
+//    (0, 0) is the bottom-left corner of the 640x480 window
+void DrawText2D(float x, float y, const char* text, float r = 1.0f, float g = 1.0f, float b = 1.0f)
+{
+	if (fontBase == 0) InitFont(); // Auto-initialize on first call
+
+	// Save current matrices & attributes
+	glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
+	glDisable(GL_TEXTURE_2D); // Prevent active textures from tinting the text
+	glDisable(GL_DEPTH_TEST); // Keep text on top of 3D objects
+
+	// Switch to 2D pixel coordinates (matches your 640x480 window)
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadIdentity();
+	gluOrtho2D(0, 640, 0, 480);
+
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+
+	// Set color BEFORE glRasterPos2f
+	glColor3f(r, g, b);
+	glRasterPos2f(x, y);
+
+	// Draw the string
+	glPushAttrib(GL_LIST_BIT);
+	glListBase(fontBase - 32);
+	glCallLists((GLsizei)strlen(text), GL_UNSIGNED_BYTE, text);
+	glPopAttrib();
+
+	// Restore 3D projection & state
+	glPopMatrix();
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glMatrixMode(GL_MODELVIEW);
+	glPopAttrib();
+}
