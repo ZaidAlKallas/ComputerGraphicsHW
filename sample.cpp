@@ -25,9 +25,8 @@ const int OBS_CLOTH = 2;     // قماشة شفافة بين عمودين (ين�
 bool  worldReady = false;   // لتهيئة العوائق مرة واحدة في أول فريم
 bool  isGameOver = false;   // تصبح true عند انتهاء الأرواح
 bool  prevR = false;        // لمنع تكرار صوت البداية أثناء إبقاء R مضغوطاً
-int   whooshCooldown = 0;   // فاصل زمني بسيط بين أصوات المرور السريع
 
-const float startSpeed = 0.14f;   // السرعة الابتدائية
+const float startSpeed = 0.07f;   // السرعة الابتدائية
 float streetSpeed = 0.14f;   // السرعة الحالية للشارع والعوائق والأشجار
 const float minSpeed = 0.05f;   // أقل سرعة مسموحة
 const float maxSpeed = 1.0f;   // أقصى سرعة مسموحة
@@ -146,7 +145,6 @@ static void ResetWorld()
     floorOffset = 0.0f;
     wallOffset = 0.0f;
     isGameOver = false;
-    whooshCooldown = 0;
 
     for (int i = 0; i < NUM_OBS; i++)
     {
@@ -210,8 +208,6 @@ static void UpdateWorld()
     // في حال انتهاء اللعبة تتوقف حركة الشارع
     if (isGameOver) return;
 
-    if (whooshCooldown > 0) whooshCooldown--;
-
     // التحكم اليدوي بالسرعة
     if (keys['W'] && keys[VK_UP] && streetSpeed < maxSpeed) streetSpeed += speedStep;
     if (keys['S'] && keys[VK_DOWN] && streetSpeed > minSpeed) streetSpeed -= speedStep;
@@ -228,14 +224,7 @@ static void UpdateWorld()
     // تحريك الأشجار وتكرارها
     for (int i = 0; i < NUM_TREES; i++)
     {
-        //float prevZ = treeZ[i];
         treeZ[i] += streetSpeed;
-
-        //if (i % 2 == 0 && prevZ < 0.0f && treeZ[i] >= 0.0f && streetSpeed > 0.22f && whooshCooldown == 0)
-        //{
-        //    playSound(SFX_WHOOSH);
-        //    whooshCooldown = 14;
-        //}
 
         if (treeZ[i] > Z_NEAR)
             treeZ[i] -= treeSpan;
@@ -268,11 +257,6 @@ static void UpdateWorld()
             }
         }
 
-        //if (!isGameOver && prevZ < 0.0f && obsZ[i] >= 0.0f && whooshCooldown == 0)
-        //{
-        //    playSound(SFX_WHOOSH);
-        //    whooshCooldown = 12;
-        //}
     }
 
     // تحريك العملات واختبار التقاطها

@@ -30,7 +30,7 @@ class Player {
 	M3DVector4f vPlaneEquation;    // the ground: A, B, C, D
 
 	void Draw_Player_Without_Shadow() const {
-		float rotation = 3 * sin(angle * 0.2);
+		float rotation = 5 * sin(angle * 0.2);
 
 		glPushMatrix();
 		glTranslatef(goToLane, PLAYER_BASE_Y + jumpY + (crouching ? -0.7f : 0.0f), 0.0f);
